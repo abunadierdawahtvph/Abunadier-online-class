@@ -2633,6 +2633,14 @@ loadSeasonDescription();
 </script>
 
 <script>
+/* Continue gate: No = no modules visible */
+window._continueLocked=false;
+function applyContinueGate(me){
+  window._continueLocked=!!(me&&me.continueOk===false);
+  const L=window._continueLocked;
+  const lock=document.getElementById('continue-lock');if(lock)lock.classList.toggle('hidden',!L);
+  ['portal-classroom-pane','portal-grades-pane','dash-classes'].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.toggle('hidden',L);});
+}
 (function(){
   const orig=window.switchPortalTab;
   if(typeof orig!=='function')return;
