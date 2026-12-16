@@ -5781,5 +5781,63 @@ loadKhutbaSlider();
   setInterval(()=>{if(isAdmin){loadAdminRegistration();loadAdminKhutbaSlides();}},30000);
 })();
 </script>
+<script>
+/* --- payment picture + notifications --- */
+(function(){
+  const box='p-3 rounded-2xl border border-[#C9D6F2] bg-white text-xs space-y-2',
+        btn='px-3 py-2 rounded-xl bg-[#14398F] text-white font-bold text-xs';
+  const ref=$('pay-ref');
+  if(ref)ref.insertAdjacentHTML('afterend','<label class="block text-xs font-bold">Picture ng bayad<input id="pay-img" type="file" accept="image/*" required class="block w-full mt-1"></label>');
+  const shrink=f=>new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.75));};i.onerror=()=>no(new Error('Hindi mabasa ang picture.'));i.src=u;});
+  window.submitPayment=async function(e){
+    e.preventDefault();
+    const f=$('pay-img').files[0];if(!f)return showToast('Ilagay ang picture ng bayad.');
+    try{await call('student_submit_payment_proof',{p_token:sToken,p_reference:$('pay-ref').value.trim(),p_image:await shrink(f)});}
+    catch(err){return showToast(err.message);}
+    $('pay-ref').value='';$('pay-img').value='';showToast('Naipadala na. Hintayin ang approval.');loadPaymentBox();
+  };
+
+  /* student inbox */
+  $('portal-dashboard-pane').insertAdjacentHTML('afterbegin',`<div id="inbox" class="${box}"></div>`);
+  async function inbox(read){
+    if(!sToken||!currentStudent)return;
+    let d;try{d=await call('student_inbox',{p_token:sToken,p_mark_read:!!read});}catch{return;}
+    const n=d.items.filter(x=>x.unread).length;
+    $('inbox').innerHTML=`<div class="flex justify-between items-center gap-2"><b>Mga abiso ${n?`(${n} bago)`:''}</b><span class="font-bold ${d.paid?'text-emerald-700':'text-rose-700'}">${d.paid?'Paid':'Unpaid'}</span></div>
+      <div class="max-h-48 overflow-y-auto space-y-1">${d.items.map(x=>`<p class="p-2 rounded-xl ${x.unread?'bg-amber-50 font-bold':'bg-[#F4F6FD]'}">${escapeHtml(x.message)}<br><small>${escapeHtml(x.at)}</small></p>`).join('')||'<p>Wala pang abiso.</p>'}</div>
+      ${n?`<button type="button" id="inbox-read" class="${btn}">Markahang nabasa</button>`:''}`;
+    if(n)$('inbox-read').onclick=()=>inbox(true);
+  }
+  const open=window.openStudentPortal;
+  window.openStudentPortal=async function(){const r=await open.apply(this,arguments);await inbox();return r;};
+  setInterval(()=>inbox(),30000);
+
+  /* admin */
+  async function send(user,msg){
+    const {data,error}=await SB.rpc('admin_notify',{p_username:user,p_message:msg});
+    if(error){showToast(error.message);return false;}
+    showToast(`Naipadala sa ${data} estudyante.`);return true;
+  }
+  $('admin-student-list').insertAdjacentHTML('beforebegin',`<div class="${box}"><textarea id="all-msg" maxlength="1000" placeholder="Mensahe sa lahat" class="w-full border rounded-xl p-2"></textarea><button type="button" id="all-send" class="${btn}">Ipadala sa lahat</button></div>`);
+  $('all-send').onclick=async()=>{if(await send(null,$('all-msg').value))$('all-msg').value='';};
+  const reviews=window.loadPaymentReviews;
+  window.loadPaymentReviews=async function(){
+    await reviews();
+    for(const el of document.querySelectorAll('.stu-detail:not(.hidden) .pay-review')){
+      const u=el.dataset.u;
+      if(!el.parentElement.querySelector('.msg-one')){
+        const b=document.createElement('button');b.type='button';b.className='msg-one '+btn;b.textContent='Magpadala ng mensahe';
+        b.onclick=()=>{const m=prompt('Mensahe para kay '+u+':');if(m)send(u,m);};
+        el.after(b);
+      }
+      const {data}=await SB.rpc('admin_student_payments',{p_username:u});
+      if(!data||!data.length||!el.firstElementChild)continue;
+      const img=(await SB.rpc('admin_payment_image',{p_id:data[0].id})).data;
+      el.querySelector('.pay-pic')?.remove();
+      if(img&&img.startsWith('data:image/jpeg;base64,')){const p=new Image();p.src=img;p.alt='Picture ng bayad';p.className='pay-pic max-w-full max-h-80 rounded-xl';el.firstElementChild.appendChild(p);}
+    }
+  };
+})();
+</script>
 </body>
 </html>
